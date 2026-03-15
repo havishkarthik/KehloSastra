@@ -239,6 +239,10 @@ def create_game():
     if players_with_creator < 1:
         players_with_creator = 1
 
+    if players_with_creator >= total_players:
+        flash('Players already with you must be less than the total players required.', 'error')
+        return redirect(url_for('create'))
+
     conn = get_db()
     cur  = conn.cursor()
 
@@ -335,13 +339,8 @@ def join_game(id):
         flash('Game not found.', 'error')
         return redirect(url_for('index'))
 
-    # Check if game is full
-    if game['players_joined'] >= game['total_players']:
-        conn.close()
-        flash('Sorry, this game is already full!', 'error')
-        return redirect(url_for('game_details', id=id))
-
-    # Check if user already joined
+    # Check if user already joined (before the full check so returning
+    # members get a clear message even when the game is now full)
     already = conn.execute(
         'SELECT 1 FROM game_players WHERE game_id = ? AND user_id = ?',
         (id, session['user_id'])
@@ -350,6 +349,12 @@ def join_game(id):
     if already:
         conn.close()
         flash('You have already joined this game!', 'warning')
+        return redirect(url_for('game_details', id=id))
+
+    # Check if game is full
+    if game['players_joined'] >= game['total_players']:
+        conn.close()
+        flash('Sorry, this game is already full!', 'error')
         return redirect(url_for('game_details', id=id))
 
     conn.execute(
@@ -369,4 +374,7 @@ def join_game(id):
 
 if __name__ == '__main__':
     init_db()
-    app.run(debug=True)
+    # Debug mode is controlled by the FLASK_DEBUG environment variable.
+    # Never enable debug=True in production deployments.
+    debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(debug=debug)
